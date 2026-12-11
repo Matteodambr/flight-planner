@@ -7,6 +7,9 @@ Find the cheapest way for two (or more) people, leaving from different airports,
 Install [uv](https://docs.astral.sh/uv/) once. `uv run` then installs the right Python and dependencies
 (pinned in `uv.lock`) automatically the first time.
 
+For automatic Skyscanner fare checks, run `uv run playwright install chromium` once if Chromium
+isn't already installed. Use `--no-skyscanner` to skip fare checks.
+
 ## Use
 
 1. Edit [`config.yaml`](config.yaml): dates, flexibility, cities, travelers, time rules, filters. Every option is commented there.
@@ -41,6 +44,9 @@ Each window file ranks the cities. For each city it shows:
 - links to the same search on Google Flights and on Skyscanner
 - the next-best alternatives
 
+The summary tables also have Skyscanner links for each traveler. Click to search the selected airports and dates,
+with a round-trip link when both airport pairs match and separate outbound and return links otherwise.
+
 It also shows:
 - **Together**: time from when the second person lands until the first person leaves.
 - **Arrival gap**: how far apart the two of you land.
@@ -63,7 +69,7 @@ With `hide_self_transfer: false`, connections on separate tickets are allowed, b
 
 ## Will prices match Skyscanner?
 
-Not exactly. Prices come from **Google Flights**, because Skyscanner has no public API for individuals and blocks scraping. The two are usually close for fares bought directly from airlines, but they can differ:
+The rankings use **Google Flights** estimates. Skyscanner can show different fares for the same flights:
 
 - Skyscanner lists more online travel agencies, which are sometimes cheaper and sometimes less reliable.
 - Prices change constantly and each site caches them differently.
@@ -71,6 +77,13 @@ Not exactly. Prices come from **Google Flights**, because Skyscanner has no publ
 - Bag fees: set `carry_on_bags` and `checked_bags` so that low-cost airline prices include them.
 
 Use the Skyscanner and Google links in each file to confirm a price before booking.
+
+The planner automatically checks the top-ranked trip in each city after ranking. It checks the exact flight
+numbers, airports, and times before adding a fare to `SUMMARY.md`. When the round trip is unavailable, it checks the two
+one-ways. The summary shows a combined Skyscanner total only when every traveler has a complete quote in
+the same currency. Individual matches can still appear. The check looks through the initial results and
+one extra page, and can miss fares. It skips trips that require baggage or basic-economy verification.
+If Chromium is missing or Skyscanner refuses the search, the Google Flights report still gets written.
 
 ## Caveats
 

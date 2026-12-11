@@ -4,10 +4,36 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
+from decimal import Decimal
 
 # Airlines that don't sell connecting tickets: a connection involving them is a self-transfer
 # (separate tickets, you collect bags and re-check in; a missed connection is your problem).
 NO_CONNECTION_CARRIERS = frozenset({"FR", "RK", "AL", "W6", "W4", "W9", "W1", "U2", "EC", "DS", "LS", "V7", "5O", "HG"})
+
+
+@dataclass(frozen=True)
+class FareQuote:
+    amount: Decimal
+    currency: str
+
+    def __str__(self) -> str:
+        return f"{self.currency} {self.amount:,.2f}"
+
+
+@dataclass(frozen=True)
+class FareCheck:
+    round_trip: FareQuote | None = None
+    outbound: FareQuote | None = None
+    inbound: FareQuote | None = None
+    note: str | None = None
+
+    @property
+    def total(self) -> FareQuote | None:
+        if self.round_trip is not None:
+            return self.round_trip
+        if self.outbound and self.inbound and self.outbound.currency == self.inbound.currency:
+            return FareQuote(self.outbound.amount + self.inbound.amount, self.outbound.currency)
+        return None
 
 
 @dataclass(frozen=True)

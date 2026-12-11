@@ -9,7 +9,7 @@ from datetime import date
 
 from .config import Config
 from .links import skyscanner_url
-from .models import FlightOption, LegQuery, LegResult
+from .models import FareCheck, FlightOption, LegQuery, LegResult
 from .rules import violations
 from .search import LegNeed
 from .windows import Window
@@ -37,6 +37,7 @@ class Combo:
     arrival_gap_h: float
     departure_gap_h: float
     score: float = 0.0
+    skyscanner: dict[str, FareCheck] = field(default_factory=dict)
 
     def traveler_price(self, name: str) -> float:
         o, r = self.legs[name]
