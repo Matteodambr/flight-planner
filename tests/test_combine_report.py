@@ -91,6 +91,10 @@ def test_reports_written_with_length_folders(cfg, tmp_path):
     assert len(list((out / "02n_nominal").glob("*.md"))) == 3
     summary = (out / "SUMMARY.md").read_text()
     assert "Price matrix" in summary and "Searches that failed" in summary and "Top 5 by city" in summary
+    skyscanner = "https://www.skyscanner.net/transport/flights"
+    assert f"[Skyscanner round trip]({skyscanner}/fco/bcn/261101/261103/?adultsv2=1&cabinclass=economy&rtn=1)" in summary
+    assert f"Skyscanner [out]({skyscanner}/muc/bcn/261101/?adultsv2=1&cabinclass=economy&rtn=0)" in summary
+    assert f"[back]({skyscanner}/bcn/nue/261103/?adultsv2=1&cabinclass=economy&rtn=0)" in summary
     assert (out / "all_combos.csv").read_text().count("\n") > 1
 
 

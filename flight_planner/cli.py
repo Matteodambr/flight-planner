@@ -1,4 +1,4 @@
-"""Command line entry point: python -m flight_planner [-c config.yaml] [--dry-run] [--no-cache]"""
+"""Search Google Flights and check Skyscanner fares for the top trip per city."""
 
 from __future__ import annotations
 
@@ -24,6 +24,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="show windows and number of searches, then stop")
     ap.add_argument("--no-cache", action="store_true", help="ignore cached results and fetch everything again")
     ap.add_argument("--cache-dir", default=".cache/flights")
+    ap.add_argument(
+        "--skyscanner", action=argparse.BooleanOptionalAction, default=True,
+        help="check exact Skyscanner fares for the top trip per city (enabled by default)",
+    )
     args = ap.parse_args(argv)
 
     try:
@@ -61,6 +65,17 @@ def main(argv: list[str] | None = None) -> int:
     failed = [r for r in results.values() if r.error]
 
     out = Path(cfg.output_dir) / datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    write_all(ranked, cfg, out, failed)
+    skyscanner_note = None
+    if args.skyscanner:
+        from .skyscanner import reprice_city_winners
+
+        print("\nChecking Skyscanner fares for the top trip per city…", flush=True)
+        try:
+            skyscanner_note = reprice_city_winners(ranked, cfg)
+        except KeyboardInterrupt:
+            skyscanner_note = "Fare check interrupted."
+        if skyscanner_note:
+            print(f"Skyscanner: {skyscanner_note}", file=sys.stderr)
+    write_all(ranked, cfg, out, failed, skyscanner_note=skyscanner_note)
     print(f"\nDone. {len(failed)} failed searches. Open {out / 'SUMMARY.md'}")
     return 0

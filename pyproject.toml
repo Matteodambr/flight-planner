@@ -9,6 +9,7 @@ dependencies = [
     "selectolax",   # HTML parser used by fast-flights; we call it directly
     "pydantic>=2.5",
     "pyyaml>=6.0",
+    "playwright>=1.49,<2",
 ]
 
 [dependency-groups]

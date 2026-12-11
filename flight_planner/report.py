@@ -6,8 +6,9 @@ import csv
 from pathlib import Path
 
 from .combine import Combo, LegPick, WindowResult, sort_key
-from .config import Config
-from .models import FlightOption, LegResult
+from .config import Config, Traveler
+from .links import skyscanner_url
+from .models import FareCheck, FareQuote, FlightOption, LegResult
 from .windows import Window
 
 
@@ -255,6 +256,28 @@ def _window_link(w: Window, cfg: Config) -> str:
     return f"{length_folder(w)}/{window_stem(w, cfg)}.md"
 
 
+def _skyscanner_links(c: Combo, traveler: Traveler, cfg: Config) -> str:
+    outbound, inbound = (pick.option for pick in c.legs[traveler.name])
+    seat = traveler.filters.seat or cfg.filters.seat or "economy"
+    out_day, ret_day = outbound.departure.date(), inbound.departure.date()
+    if outbound.origin == inbound.destination and outbound.destination == inbound.origin:
+        url = skyscanner_url(outbound.origin, outbound.destination, out_day, return_day=ret_day, seat=seat)
+        return f"[Skyscanner round trip]({url})"
+    out_url = skyscanner_url(outbound.origin, outbound.destination, out_day, seat=seat)
+    ret_url = skyscanner_url(inbound.origin, inbound.destination, ret_day, seat=seat)
+    return f"Skyscanner [out]({out_url}) · [back]({ret_url})"
+
+
+def _skyscanner_fare(check: FareCheck) -> str:
+    if check.note:
+        return check.note
+    if check.round_trip:
+        return f"Skyscanner {check.round_trip} round trip"
+    if check.outbound or check.inbound:
+        return f"Skyscanner out {check.outbound or 'unmatched'} · back {check.inbound or 'unmatched'}"
+    return "Skyscanner fare unmatched"
+
+
 def combo_table(combos: list[Combo], cfg: Config, *, with_dates: bool = True, link_prefix: str = "") -> list[str]:
     """The one table layout used everywhere: one row per option."""
     names = [t.name for t in cfg.travelers]
@@ -266,8 +289,16 @@ def combo_table(combos: list[Combo], cfg: Config, *, with_dates: bool = True, li
         if with_dates:
             row += [f"[{dates_label(c.window, cfg)}]({link_prefix}{_window_link(c.window, cfg)})", nights_label(c.window)]
         row += [c.city, f"**{money(c.total_price, cfg)}**"]
+        quotes = [check.total for check in c.skyscanner.values() if check.total is not None]
+        currencies = {quote.currency for quote in quotes}
+        if len(quotes) == len(names) and len(currencies) == 1:
+            total = FareQuote(sum(quote.amount for quote in quotes), currencies.pop())
+            row[-1] += f"<br>Skyscanner {total}"
         row += [money(c.traveler_price(n), cfg) for n in names]
-        row += [stay(c, n) for n in names]
+        row += [f"{stay(c, t.name)}<br>{_skyscanner_links(c, t, cfg)}" for t in cfg.travelers]
+        for offset, name in enumerate(names, len(row) - len(names)):
+            if name in c.skyscanner:
+                row[offset] += f"<br>{_skyscanner_fare(c.skyscanner[name])}"
         row += [hm(c.hours_together * 60), str(c.stops), hm(c.travel_min)]
         lines.append("| " + " | ".join(row) + " |")
     return lines
@@ -296,7 +327,10 @@ def _column_guide(cfg: Config) -> list[str]:
     ]
 
 
-def write_summary(results: list[WindowResult], cfg: Config, out: Path, failed: list[LegResult]) -> None:
+def write_summary(
+    results: list[WindowResult], cfg: Config, out: Path, failed: list[LegResult], *,
+    skyscanner_note: str | None = None,
+) -> None:
     key = sort_key(cfg)
     t = cfg.trip
     sort = "total price" if cfg.ranking.sort_by == "total_price" else "weighted score"
@@ -370,13 +404,17 @@ def write_summary(results: list[WindowResult], cfg: Config, out: Path, failed: l
                   "These legs could not be fetched; affected cities may be missing. Re-run later (successful searches are cached).", ""]
         lines += [f"- {r.query.from_airport}→{r.query.to_airport} {r.query.day}: {r.error}" for r in failed]
 
-    lines += ["", "---", "Prices come from Google Flights and can differ from Skyscanner; use the links in the detail "
-              "files to check before booking. One-way fares are summed: a return ticket on a traditional airline "
-              "can occasionally be cheaper."]
+    if skyscanner_note:
+        lines += ["", f"Skyscanner fare check: {_md_escape(skyscanner_note)}"]
+    lines += ["", "---", "Rankings use Google Flights prices. Any Skyscanner fares shown are quoted in the currency "
+              "displayed by Skyscanner. A round-trip fare can differ from the sum of two one-way fares."]
     (out / "SUMMARY.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def write_all(results: list[WindowResult], cfg: Config, out: Path, failed: list[LegResult]) -> None:
+def write_all(
+    results: list[WindowResult], cfg: Config, out: Path, failed: list[LegResult], *,
+    skyscanner_note: str | None = None,
+) -> None:
     out.mkdir(parents=True, exist_ok=True)
     all_rows = []
     for wr in results:
@@ -390,4 +428,4 @@ def write_all(results: list[WindowResult], cfg: Config, out: Path, failed: list[
         write_csv(rows, folder / f"{stem}.csv")
         all_rows += rows
     write_csv([{k: v for k, v in r.items() if k != "rank"} for r in all_rows], out / "all_combos.csv")
-    write_summary(results, cfg, out, failed)
+    write_summary(results, cfg, out, failed, skyscanner_note=skyscanner_note)
